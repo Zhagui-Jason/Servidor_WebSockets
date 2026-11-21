@@ -18,6 +18,19 @@ def _ahora_ms() -> int:
     return int(time.time() * 1000)
 
 
+def comprobar_coherencia(etiqueta: dict) -> str | None:
+    """Revisa que los campos de la etiqueta no se contradigan entre sí.
+
+    Devuelve un mensaje de error, o None si todo es coherente. Evita grabar sesiones
+    mal etiquetadas, que luego ensuciarían el entrenamiento de la IA.
+    """
+    if etiqueta.get("barrera") == "ninguna" and (etiqueta.get("material") or etiqueta.get("grosor_cm")):
+        return "con barrera 'ninguna' no se indica material ni grosor"
+    if not etiqueta.get("presencia") and (etiqueta.get("movimiento") or etiqueta.get("posicion_real")):
+        return "sin presencia no hay movimiento ni posición real"
+    return None
+
+
 class Grabador:
     def __init__(self, carpeta=CARPETA_POR_DEFECTO) -> None:
         self.carpeta = Path(carpeta)

@@ -1,11 +1,11 @@
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 import asyncio
 import time
 
-from grabador import Grabador
+from grabador import Grabador, comprobar_coherencia
 from nodos import RegistroNodos
 
 app = FastAPI()
@@ -67,11 +67,33 @@ async def estado_nodos():
 
 # ---------- Grabador de sesiones etiquetadas ----------
 
+class PosicionReal(BaseModel):
+    """Dónde estaba la persona de verdad, en el mapa común (origen en el centro)."""
+    x_m: float
+    y_m: float
+
+
 class EtiquetaSesion(BaseModel):
+    """Qué pasaba durante la sesión. La IA de Gabriel aprende de estas etiquetas."""
+
+    # --- Obligatorias ---
     presencia: bool                      # ¿había una persona durante la sesión?
-    barrera: Literal["ninguna", "puerta", "panel", "escombro"]
-    distancia_m: float | None = Field(default=None, ge=0)
+    barrera: Literal["ninguna", "puerta", "panel", "escombro"]  # qué había entre el nodo y la persona
+
+    # --- Opcionales (el LD2450 de 24 GHz depende mucho del material que atraviesa) ---
+    material: Literal["madera", "plastico", "yeso", "metal", "concreto", "otro"] | None = None
+    grosor_cm: float | None = Field(default=None, ge=0)         # grosor de la barrera
+    movimiento: Literal["quieto", "caminando"] | None = None     # el sensor detecta sobre todo movimiento
+    distancia_m: float | None = Field(default=None, ge=0)        # distancia de la persona al nodo
+    posicion_real: PosicionReal | None = None                    # para comparar con la estimación
     nota: str = ""
+
+    @model_validator(mode="after")
+    def campos_coherentes(self):
+        error = comprobar_coherencia(self.model_dump())
+        if error:
+            raise ValueError(error)  # FastAPI lo devuelve como error 422
+        return self
 
 
 @app.post("/grabacion/iniciar")
