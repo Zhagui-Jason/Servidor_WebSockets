@@ -7,3 +7,5 @@ __pycache__/
 
 # Configuración local
 .env
+# Sesiones grabadas (datos de entrenamiento)
+grabaciones/
