@@ -15,8 +15,11 @@ Nodos ESP32 --(HTTP POST /ingest)--> ESTE SERVIDOR --(WebSocket /ws)--> App Godo
 | `main.py` | Rutas del servidor (HTTP y WebSocket) y validación de los datos con pydantic |
 | `nodos.py` | Estado de cada nodo: paquetes recibidos, perdidos (por `seq`), duplicados y reinicios |
 | `grabador.py` | Graba sesiones etiquetadas en disco para entrenar la IA |
+| `mapa.py` | Mapa base: dónde está cada nodo y cómo pasar lo que ve cada uno al mapa común |
+| `config/nodos.csv` | Posición y orientación de cada nodo (columnas: `node_id`, `x_m`, `y_m`, `mira_grados`) |
 | `simular_nodo.py` | Simula un nodo ESP32 mandando paquetes (con pérdidas opcionales) |
 | `reproducir_s061.py` | Reproduce el CSV simulado de Gabriel hacia el servidor |
+| `probar_mapa.py` | Compara el mapa con la posición real de los datos simulados de Gabriel |
 | `probar_cliente.py` | Cliente de prueba del WebSocket |
 
 ## Ejecutar
@@ -36,6 +39,8 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 | --- | --- | --- |
 | `POST /ingest` | Nodos | Recibe un paquete del formato 1 y detecta paquetes perdidos |
 | `GET /nodos` | Depuración | Estado de cada nodo |
+| `GET /mapa` | Depuración | Posición y orientación de cada nodo en el mapa común |
+| `GET /mapa/convertir` | Depuración | Convierte un punto visto por un nodo (`node_id`, `x_mm`, `y_mm`) al mapa común |
 | `POST /grabacion/iniciar` | Jason | Empieza una sesión con su etiqueta |
 | `POST /grabacion/detener` | Jason | Termina la sesión y devuelve un resumen |
 | `GET /grabacion` | Jason | Dice si se está grabando |
@@ -61,9 +66,31 @@ Cada sesión crea una carpeta en `grabaciones/` (no se sube a GitHub) con:
 - `paquetes.jsonl`: un paquete por línea, con `recibido_ms` (hora de la Pi).
 - `meta.json`: la etiqueta, inicio, fin y número de paquetes por nodo.
 
+## Mapa base de los nodos
+
+Cada nodo ve a la persona en su propio sistema de coordenadas. El mapa guarda dónde está cada nodo
+(`config/nodos.csv`) y convierte lo que ve cada uno a un sistema común.
+
+- **Mapa común:** origen en el centro del cuarto, X e Y horizontales, en metros. La altura Z queda
+  fija en el suelo (`z = 0`), porque con los nodos en un solo plano no se puede estimar bien.
+- **Cada nodo:** `y` hacia donde mira, `x` a su derecha, en milímetros.
+- **`mira_grados`:** se mide desde el eje X positivo en sentido antihorario (90 = hacia +Y, 270 = hacia -Y).
+
+Para cambiar o añadir un nodo, edita `config/nodos.csv` y reinicia el servidor. Si el archivo tiene
+un error (columna que falta, valor que no es número, `node_id` repetido), el servidor no arranca y
+dice cuál es el problema.
+
+Con los datos simulados de Gabriel (`s061.csv`), el error medio es de unos 0,09 m promediando los
+nodos que detectan, y de 0,13 m por nodo. Menos del 1% de las lecturas se alejan más de 0,5 m, y usar la
+mediana en vez del promedio reduce los instantes malos (de 24 a 8 de 1.189): conviene tenerlo
+en cuenta en la Sem 5. Son datos simulados, con el sensor real el error será mayor.
+
 ## Probar sin hardware
 
 ```
 python simular_nodo.py --perdida 0.2
 python reproducir_s061.py --csv RUTA\s061.csv --velocidad 20
+python probar_mapa.py --sensores RUTA\s061.csv --verdad RUTA\s061_verdad.csv
 ```
+
+Reemplaza `RUTA` por la carpeta donde tengas los archivos de Gabriel (o ponlos junto a `main.py`).
