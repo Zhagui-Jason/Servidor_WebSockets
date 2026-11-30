@@ -6,12 +6,17 @@ import asyncio
 import time
 
 from grabador import Grabador, comprobar_coherencia
+from mapa import Z_SUELO_M, cargar_mapa
 from nodos import RegistroNodos
 
 app = FastAPI()
 
 # Estado de los nodos ESP32 (paquetes recibidos por HTTP)
 registro = RegistroNodos()
+
+# Mapa base: dónde está cada nodo (config/nodos.csv). Si el archivo tiene errores,
+# el servidor no arranca y dice cuál es el problema.
+mapa = cargar_mapa()
 
 # Grabador de sesiones etiquetadas (guarda en la carpeta grabaciones/)
 grabador = Grabador()
@@ -63,6 +68,29 @@ async def ingest(paquete: PaqueteNodo):
 @app.get("/nodos")
 async def estado_nodos():
     return registro.resumen()
+
+
+# ---------- Mapa base de los nodos ----------
+
+@app.get("/mapa")
+async def ver_mapa():
+    return {
+        "unidades": "metros",
+        "origen": "centro del cuarto",
+        "z_fija_m": Z_SUELO_M,
+        "convencion_nodo": "cada nodo ve x a su derecha e y hacia adelante (en mm); "
+                           "mira_grados se mide desde +X en sentido antihorario",
+        "nodos": mapa.listar(),
+    }
+
+
+@app.get("/mapa/convertir")
+async def convertir_al_mapa(node_id: int, x_mm: float, y_mm: float):
+    """Pasa un punto visto por un nodo (en mm) al mapa común (en m). Sirve para probar desde /docs."""
+    if node_id not in mapa:
+        raise HTTPException(status_code=404, detail=f"el nodo {node_id} no está en el mapa")
+    x, y = mapa.a_mapa_comun(node_id, x_mm, y_mm)
+    return {"node_id": node_id, "x_m": round(x, 3), "y_m": round(y, 3), "z_m": Z_SUELO_M}
 
 
 # ---------- Grabador de sesiones etiquetadas ----------
