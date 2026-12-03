@@ -2,11 +2,11 @@
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
-import asyncio
 import time
 
 from grabador import Grabador, comprobar_coherencia
 from mapa import Z_SUELO_M, cargar_mapa
+from mensajes import atender_cliente
 from nodos import RegistroNodos
 
 app = FastAPI()
@@ -153,32 +153,14 @@ async def estado_grabacion():
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    """Envía posiciones de prueba y responde a la app (por ahora, la petición de calibración).
 
+    Los mensajes y la lógica están en mensajes.py.
+    """
     await websocket.accept()
-
     print("Cliente conectado")
-
-    contador = 0
-
     try:
-        while True:
-
-            posicion = posiciones[contador % len(posiciones)]
-
-            datos = {
-                "t_ms": int(time.time() * 1000),
-                "presence": True,
-                "prob": 0.91,
-                "zone": "B2",
-                "position": posicion,
-                "confidence": 0.7
-            }
-
-            await websocket.send_json(datos)
-
-            contador += 1
-
-            await asyncio.sleep(1)
-
+        await atender_cliente(websocket, posiciones)
     except WebSocketDisconnect:
-        print("Cliente desconectado")
+        pass
+    print("Cliente desconectado")
