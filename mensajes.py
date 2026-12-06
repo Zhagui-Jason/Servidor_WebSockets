@@ -6,8 +6,10 @@ Todos los mensajes llevan un campo "type" para que la app sepa qué es cada uno:
   calibration_request app -> servidor   la app pide las posiciones de los nodos
   calibration_nodes   servidor -> app   respuesta con la posición de cada nodo
 
-Por ahora las posiciones de los nodos son FALSAS (las que pidió Johnny para probar la
-calibración en la app). Más adelante se reemplazarán por las reales de config/nodos.csv.
+Las posiciones de los nodos están en el sistema de ejes del equipo: origen en el piso bajo el
+nodo 1, X hacia el nodo 2, Y hacia adentro de la sala, en metros, con z = 0 en todos.
+Por ahora están escritas aquí (las dio Johnny). Cuando llegue nodos_sala.csv de Gabriel,
+conviene leerlas de ahí (ver mapa.py) para que haya una sola fuente de verdad.
 
 Lógica pura de Python (sin FastAPI) para poder probarla por separado.
 """
@@ -20,19 +22,20 @@ TIPO_POSICION = "person_position"
 TIPO_PEDIDO_CALIBRACION = "calibration_request"
 TIPO_NODOS = "calibration_nodes"
 
-# Posiciones falsas de los 5 nodos, tal como las pidió Johnny (clave "id", no "node_id").
-NODOS_FALSOS = [
-    {"id": 1, "x": 0.0, "y": 0.0, "z": 0.0},
-    {"id": 2, "x": 2.0, "y": 0.0, "z": 0.0},
-    {"id": 3, "x": 0.0, "y": 0.0, "z": 2.0},
-    {"id": 4, "x": 2.0, "y": 0.0, "z": 2.0},
-    {"id": 5, "x": 1.0, "y": 1.0, "z": 1.0},
+# Posición de los 5 nodos en el sistema del equipo (clave "id", no "node_id", como pidió Johnny).
+# Forman un pentágono regular de unos 3,53 m por lado.
+NODOS_CALIBRACION = [
+    {"id": 1, "x": 0.00, "y": 0.00, "z": 0.0},
+    {"id": 2, "x": 3.53, "y": 0.00, "z": 0.0},
+    {"id": 3, "x": 4.62, "y": 3.35, "z": 0.0},
+    {"id": 4, "x": 1.76, "y": 5.43, "z": 0.0},
+    {"id": 5, "x": -1.09, "y": 3.35, "z": 0.0},
 ]
 
 
 def mensaje_nodos() -> dict:
     """Respuesta a una petición de calibración: la posición de cada nodo."""
-    return {"type": TIPO_NODOS, "nodes": [dict(n) for n in NODOS_FALSOS]}
+    return {"type": TIPO_NODOS, "nodes": [dict(n) for n in NODOS_CALIBRACION]}
 
 
 def mensaje_posicion(t_ms: int, posicion: dict) -> dict:

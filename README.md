@@ -55,17 +55,20 @@ Todos los mensajes llevan un campo `type` para saber qué son. La lógica está 
 | --- | --- | --- |
 | `person_position` | servidor → app | Posición y presencia de la persona, una vez por segundo (simulada por ahora) |
 | `calibration_request` | app → servidor | La app pide las posiciones de los nodos |
-| `calibration_nodes` | servidor → app | Respuesta con las posiciones de los 5 nodos (**falsas por ahora**) |
+| `calibration_nodes` | servidor → app | Respuesta con las posiciones de los 5 nodos, en el sistema de ejes del equipo |
 
 La app pide la calibración enviando `{"type": "calibration_request"}` (texto o binario) y el servidor
 responde con:
 
 ```json
 {"type": "calibration_nodes", "nodes": [
-  {"id": 1, "x": 0.0, "y": 0.0, "z": 0.0}, {"id": 2, "x": 2.0, "y": 0.0, "z": 0.0},
-  {"id": 3, "x": 0.0, "y": 0.0, "z": 2.0}, {"id": 4, "x": 2.0, "y": 0.0, "z": 2.0},
-  {"id": 5, "x": 1.0, "y": 1.0, "z": 1.0}]}
+  {"id": 1, "x": 0.0, "y": 0.0, "z": 0.0}, {"id": 2, "x": 3.53, "y": 0.0, "z": 0.0},
+  {"id": 3, "x": 4.62, "y": 3.35, "z": 0.0}, {"id": 4, "x": 1.76, "y": 5.43, "z": 0.0},
+  {"id": 5, "x": -1.09, "y": 3.35, "z": 0.0}]}
 ```
+
+Las coordenadas están en metros, en el sistema de ejes del equipo: origen en el piso bajo el nodo 1,
+X hacia el nodo 2 e Y hacia adentro de la sala. La altura `z` es 0 en todos los nodos.
 
 Un mensaje que el servidor no entiende (JSON roto o `type` desconocido) se ignora y avisa en la
 terminal, sin cerrar la conexión. Para probarlo sin Godot: `python probar_cliente.py --calibrar`.
