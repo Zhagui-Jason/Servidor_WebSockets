@@ -16,11 +16,12 @@ Nodos ESP32 --(HTTP POST /ingest)--> ESTE SERVIDOR --(WebSocket /ws)--> App Godo
 | `nodos.py` | Estado de cada nodo: paquetes recibidos, perdidos (por `seq`), duplicados y reinicios |
 | `grabador.py` | Graba sesiones etiquetadas en disco para entrenar la IA |
 | `mapa.py` | Mapa base: dónde está cada nodo y cómo pasar lo que ve cada uno al mapa común |
+| `mensajes.py` | Mensajes del WebSocket `/ws` (posición y calibración) y cómo se atiende a la app |
 | `config/nodos.csv` | Posición y orientación de cada nodo (columnas: `node_id`, `x_m`, `y_m`, `mira_grados`) |
 | `simular_nodo.py` | Simula un nodo ESP32 mandando paquetes (con pérdidas opcionales) |
 | `reproducir_s061.py` | Reproduce el CSV simulado de Gabriel hacia el servidor |
 | `probar_mapa.py` | Compara el mapa con la posición real de los datos simulados de Gabriel |
-| `probar_cliente.py` | Cliente de prueba del WebSocket |
+| `probar_cliente.py` | Cliente de prueba del WebSocket (con `--calibrar` pide la calibración) |
 
 ## Ejecutar
 
@@ -44,7 +45,33 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 | `POST /grabacion/iniciar` | Jason | Empieza una sesión con su etiqueta |
 | `POST /grabacion/detener` | Jason | Termina la sesión y devuelve un resumen |
 | `GET /grabacion` | Jason | Dice si se está grabando |
-| `WS /ws` | App de VR | Posición y presencia (por ahora simuladas) |
+| `WS /ws` | App de VR | Posición y presencia (por ahora simuladas) y calibración de los nodos (ver abajo) |
+
+## Mensajes del WebSocket `/ws`
+
+Todos los mensajes llevan un campo `type` para saber qué son. La lógica está en `mensajes.py`.
+
+| `type` | Dirección | Qué es |
+| --- | --- | --- |
+| `person_position` | servidor → app | Posición y presencia de la persona, una vez por segundo (simulada por ahora) |
+| `calibration_request` | app → servidor | La app pide las posiciones de los nodos |
+| `calibration_nodes` | servidor → app | Respuesta con las posiciones de los 5 nodos, en el sistema de ejes del equipo |
+
+La app pide la calibración enviando `{"type": "calibration_request"}` (texto o binario) y el servidor
+responde con:
+
+```json
+{"type": "calibration_nodes", "nodes": [
+  {"id": 1, "x": 0.0, "y": 0.0, "z": 0.0}, {"id": 2, "x": 3.53, "y": 0.0, "z": 0.0},
+  {"id": 3, "x": 4.62, "y": 3.35, "z": 0.0}, {"id": 4, "x": 1.76, "y": 5.43, "z": 0.0},
+  {"id": 5, "x": -1.09, "y": 3.35, "z": 0.0}]}
+```
+
+Las coordenadas están en metros, en el sistema de ejes del equipo: origen en el piso bajo el nodo 1,
+X hacia el nodo 2 e Y hacia adentro de la sala. La altura `z` es 0 en todos los nodos.
+
+Un mensaje que el servidor no entiende (JSON roto o `type` desconocido) se ignora y avisa en la
+terminal, sin cerrar la conexión. Para probarlo sin Godot: `python probar_cliente.py --calibrar`.
 
 ## Etiqueta de una sesión
 
