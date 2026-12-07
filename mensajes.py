@@ -9,8 +9,7 @@ Todos los mensajes llevan un campo "type" para que la app sepa qué es cada uno:
 
 Las posiciones de los nodos están en el sistema de ejes del equipo: origen en el piso bajo el
 nodo 1, X hacia el nodo 2, Y hacia adentro de la sala, en metros, con z = 0 en todos.
-Por ahora están escritas aquí (las dio Johnny). Cuando llegue nodos_sala.csv de Gabriel,
-conviene leerlas de ahí (ver mapa.py) para que haya una sola fuente de verdad.
+Se leen de config/nodos.csv (nodos_sala.csv de Gabriel) a través de mapa.py: una sola fuente de verdad.
 
 Lógica pura de Python (sin FastAPI) para poder probarla por separado.
 """
@@ -23,20 +22,15 @@ TIPO_POSICION = "person_position"
 TIPO_PEDIDO_CALIBRACION = "calibration_request"
 TIPO_NODOS = "calibration_nodes"
 
-# Posición de los 5 nodos en el sistema del equipo (clave "id", no "node_id", como pidió Johnny).
-# Forman un pentágono regular de unos 3,53 m por lado.
-NODOS_CALIBRACION = [
-    {"id": 1, "x": 0.00, "y": 0.00, "z": 0.0},
-    {"id": 2, "x": 3.53, "y": 0.00, "z": 0.0},
-    {"id": 3, "x": 4.62, "y": 3.35, "z": 0.0},
-    {"id": 4, "x": 1.76, "y": 5.43, "z": 0.0},
-    {"id": 5, "x": -1.09, "y": 3.35, "z": 0.0},
-]
+def mensaje_nodos(mapa) -> dict:
+    """Respuesta a una petición de calibración: la posición de cada nodo, leída del mapa (config/nodos.csv).
 
-
-def mensaje_nodos() -> dict:
-    """Respuesta a una petición de calibración: la posición de cada nodo."""
-    return {"type": TIPO_NODOS, "nodes": [dict(n) for n in NODOS_CALIBRACION]}
+    Clave "id" (no "node_id"), como pidió Johnny. Una sola fuente de verdad: el mismo CSV que usa la fusión.
+    """
+    return {
+        "type": TIPO_NODOS,
+        "nodes": [{"id": n["node_id"], "x": n["x_m"], "y": n["y_m"], "z": n["z_m"]} for n in mapa.listar()],
+    }
 
 
 def mensaje_posicion(t_ms: int, posicion: dict) -> dict:
@@ -69,7 +63,7 @@ def mensaje_persona(t_ms: int, presence: bool, prob: float, zone: str | None,
     }
 
 
-def responder_a_cliente(texto: str) -> tuple[dict | None, str | None]:
+def responder_a_cliente(texto: str, mapa) -> tuple[dict | None, str | None]:
     """Decide qué contestar a un mensaje recibido de la app.
 
     Devuelve (respuesta, aviso):
@@ -84,11 +78,11 @@ def responder_a_cliente(texto: str) -> tuple[dict | None, str | None]:
         return None, "mensaje ignorado: el JSON no es un objeto"
     tipo = datos.get("type")
     if tipo == TIPO_PEDIDO_CALIBRACION:
-        return mensaje_nodos(), None
+        return mensaje_nodos(mapa), None
     return None, f"mensaje ignorado: tipo desconocido {tipo!r}"
 
 
-async def atender_cliente(websocket, proveedor, periodo_s: float = 1.0) -> None:
+async def atender_cliente(websocket, proveedor, mapa, periodo_s: float = 1.0) -> None:
     """Atiende a una app ya conectada: le envía posiciones y escucha lo que ella mande.
 
     - Cada `periodo_s` segundos envía lo que devuelva `proveedor()`: una función sin argumentos que
@@ -115,7 +109,7 @@ async def atender_cliente(websocket, proveedor, periodo_s: float = 1.0) -> None:
             texto = recibido.get("text")
             if texto is None and recibido.get("bytes") is not None:
                 texto = recibido["bytes"].decode("utf-8", errors="replace")
-            respuesta, aviso = responder_a_cliente(texto)
+            respuesta, aviso = responder_a_cliente(texto, mapa)
             if aviso:
                 print(aviso)
             if respuesta is not None:

@@ -71,9 +71,9 @@ responde con:
 
 ```json
 {"type": "calibration_nodes", "nodes": [
-  {"id": 1, "x": 0.0, "y": 0.0, "z": 0.0}, {"id": 2, "x": 3.53, "y": 0.0, "z": 0.0},
-  {"id": 3, "x": 4.62, "y": 3.35, "z": 0.0}, {"id": 4, "x": 1.76, "y": 5.43, "z": 0.0},
-  {"id": 5, "x": -1.09, "y": 3.35, "z": 0.0}]}
+  {"id": 1, "x": 0.0, "y": 0.0, "z": 0.0}, {"id": 2, "x": 3.527, "y": 0.0, "z": 0.0},
+  {"id": 3, "x": 4.616, "y": 3.354, "z": 0.0}, {"id": 4, "x": 1.764, "y": 5.427, "z": 0.0},
+  {"id": 5, "x": -1.09, "y": 3.354, "z": 0.0}]}
 ```
 
 Las coordenadas están en metros, en el sistema de ejes del equipo: origen en el piso bajo el nodo 1,
@@ -107,7 +107,7 @@ Cada sesión crea una carpeta en `grabaciones/` (no se sube a GitHub) con:
 Cada nodo ve a la persona en su propio sistema de coordenadas. El mapa guarda dónde está cada nodo
 (`config/nodos.csv`) y convierte lo que ve cada uno a un sistema común.
 
-- **Mapa común:** origen en el centro del cuarto, X e Y horizontales, en metros. La altura Z queda
+- **Mapa común:** sistema de ejes del equipo (origen en el piso bajo el nodo 1, X hacia el nodo 2, Y hacia adentro), en metros. La altura Z queda
   fija en el suelo (`z = 0`), porque con los nodos en un solo plano no se puede estimar bien.
 - **Cada nodo:** `y` hacia donde mira, `x` a su derecha, en milímetros.
 - **`mira_grados`:** se mide desde el eje X positivo en sentido antihorario (90 = hacia +Y, 270 = hacia -Y).
@@ -116,7 +116,7 @@ Para cambiar o añadir un nodo, edita `config/nodos.csv` y reinicia el servidor.
 un error (columna que falta, valor que no es número, `node_id` repetido), el servidor no arranca y
 dice cuál es el problema.
 
-Con los datos simulados de Gabriel (`s061.csv`), el error medio es de unos 0,09 m promediando los
+Con los datos simulados de Gabriel (`s061.csv` y `s061_verdad_sala.csv`), el error medio es de unos 0,09 m promediando los
 nodos que detectan, y de 0,13 m por nodo. Menos del 1% de las lecturas se alejan más de 0,5 m, y usar la
 mediana en vez del promedio reduce los instantes malos (de 24 a 8 de 1.189): conviene tenerlo
 en cuenta en la Sem 5. Son datos simulados, con el sensor real el error será mayor.
@@ -137,10 +137,9 @@ IA --POST /ia--> validar (ia.py) --> fusion.py (mediana, zona) --> última detec
   (por defecto, posiciones falsas) o `vacia` (sin presencia). Se cambia con `POST /salida/sin_ia?modo=vacia`.
 - **JSON mal formado:** `POST /ia` responde 422 con la lista de errores.
 
-Con los datos simulados de Gabriel y los ejes antiguos, la fusión da un error medio de 0,078 m
+Con los datos simulados de Gabriel (`s061_verdad_sala.csv`), la fusión da un error medio de 0,078 m
 (`python probar_fusion.py --sensores s061.csv --verdad s061_verdad.csv`) y acierta la zona en el 96 %.
-Las posiciones fusionadas dependen de `config/nodos.csv`: hasta que se cambie a los ejes del equipo
-no coinciden con las coordenadas de `calibration_nodes`.
+`config/nodos.csv` es la única fuente de las posiciones de los nodos: la usan la fusión y `calibration_nodes`.
 
 ## Probar sin hardware
 

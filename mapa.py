@@ -5,7 +5,8 @@ cada nodo en el mapa común y convierte lo que ve cada uno a ese mapa.
 
 Convenciones (acordadas con los datos simulados de Gabriel y verificadas contra su verdad):
 
-  Mapa común:    origen en el centro del cuarto, X e Y horizontales, en metros.
+  Mapa común:    sistema de ejes del equipo: origen en el piso bajo el nodo 1, X hacia el nodo 2,
+                 Y hacia adentro de la sala, en metros.
                  La altura Z queda fija a la altura del suelo (z = 0), como indica el SRS.
   Ángulos:       "mira_grados" se mide desde el eje X positivo, en sentido antihorario
                  (90 = hacia +Y, 270 = hacia -Y).

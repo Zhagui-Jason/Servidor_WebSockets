@@ -75,7 +75,7 @@ async def estado_nodos():
 async def ver_mapa():
     return {
         "unidades": "metros",
-        "origen": "centro del cuarto",
+        "origen": "en el piso, bajo el nodo 1 (X hacia el nodo 2, Y hacia adentro de la sala)",
         "z_fija_m": Z_SUELO_M,
         "convencion_nodo": "cada nodo ve x a su derecha e y hacia adelante (en mm); "
                            "mira_grados se mide desde +X en sentido antihorario",
@@ -95,7 +95,7 @@ async def convertir_al_mapa(node_id: int, x_mm: float, y_mm: float):
 # ---------- Grabador de sesiones etiquetadas ----------
 
 class PosicionReal(BaseModel):
-    """Dónde estaba la persona de verdad, en el mapa común (origen en el centro)."""
+    """Dónde estaba la persona de verdad, en el mapa común (sistema de ejes del equipo)."""
     x_m: float
     y_m: float
 
@@ -196,7 +196,7 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
     print("Cliente conectado")
     try:
-        await atender_cliente(websocket, salida.proveedor_para_cliente())
+        await atender_cliente(websocket, salida.proveedor_para_cliente(), mapa)
     except WebSocketDisconnect:
         pass
     print("Cliente desconectado")
