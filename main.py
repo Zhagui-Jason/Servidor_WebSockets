@@ -1,13 +1,15 @@
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import Literal
 import time
 
 from grabador import Grabador, comprobar_coherencia
+from ia import EstadoIA, validar_deteccion
 from mapa import Z_SUELO_M, cargar_mapa
 from mensajes import atender_cliente
 from nodos import RegistroNodos
+from salida import MODOS_SIN_IA, Salida
 
 app = FastAPI()
 
@@ -21,13 +23,9 @@ mapa = cargar_mapa()
 # Grabador de sesiones etiquetadas (guarda en la carpeta grabaciones/)
 grabador = Grabador()
 
-# Coordenadas ficticias para las pruebas
-posiciones = [
-    {"x": 1.4, "y": 2.2, "z": 0.0},
-    {"x": 2.0, "y": 2.5, "z": 0.0},
-    {"x": 2.5, "y": 3.0, "z": 0.0},
-    {"x": 1.8, "y": 3.2, "z": 0.0}
-]
+# Última detección de la IA (formato 2) y decisión de qué se envía a la app de VR
+estado_ia = EstadoIA(mapa)
+salida = Salida(estado_ia)
 
 
 # ---------- Formato 1: Nodo -> Pi (HTTP POST) ----------
@@ -44,6 +42,7 @@ class PaqueteNodo(BaseModel):
     t_ms: int
     battery_pct: int = Field(ge=0, le=100)
     sensor: str
+    sensor_ok: bool = True  # opcional: el nodo avisa si su sensor dejó de responder
     samples: list[Muestra] = Field(min_length=1)
 
 
@@ -149,18 +148,55 @@ async def estado_grabacion():
     return grabador.estado()
 
 
-# ---------- Formato 3: Pi -> VR (WebSocket falso) ----------
+# ---------- Formato 2: IA -> Pi (HTTP POST) ----------
+
+@app.post("/ia")
+async def recibir_ia(datos: dict = Body(...)):
+    """Recibe la detección de la IA (formato 2), calcula la posición y la guarda para la app de VR.
+
+    Se valida a mano (ia.validar_deteccion): si el JSON está mal formado responde 422 con la lista de errores.
+    """
+    errores = validar_deteccion(datos)
+    if errores:
+        raise HTTPException(status_code=422, detail=errores)
+    return {"ok": True, **estado_ia.registrar(datos, excluir=registro.caidos())}
+
+
+@app.get("/ia/ultimo")
+async def ultima_deteccion_ia():
+    """Última detección procesada, con su antigüedad. Sirve para depurar."""
+    return estado_ia.ultimo() or {"mensaje": "todavía no ha llegado ninguna detección de la IA"}
+
+
+# ---------- Qué recibe la app de VR ----------
+
+@app.get("/salida")
+async def ver_salida():
+    """De dónde saldría ahora el mensaje para la app: real (IA), simulada o vacia."""
+    return salida.estado()
+
+
+@app.post("/salida/sin_ia")
+async def cambiar_salida_sin_ia(modo: str):
+    """Qué enviar cuando la IA no manda datos: simulada (posiciones falsas) o vacia (sin presencia)."""
+    if modo not in MODOS_SIN_IA:
+        raise HTTPException(status_code=422, detail=f"modo no válido: usa {' o '.join(MODOS_SIN_IA)}")
+    salida.cambiar_sin_ia(modo)
+    return salida.estado()
+
+
+# ---------- Formato 3: Pi -> VR (WebSocket) ----------
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    """Envía posiciones de prueba y responde a la app (por ahora, la petición de calibración).
+    """Envía a la app la posición (real si la IA manda datos, si no simulada o vacía) y responde a la calibración.
 
     Los mensajes y la lógica están en mensajes.py.
     """
     await websocket.accept()
     print("Cliente conectado")
     try:
-        await atender_cliente(websocket, posiciones)
+        await atender_cliente(websocket, salida.proveedor_para_cliente())
     except WebSocketDisconnect:
         pass
     print("Cliente desconectado")

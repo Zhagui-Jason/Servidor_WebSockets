@@ -53,6 +53,11 @@ class MapaNodos:
             for _, n in sorted(self.nodos.items())
         ]
 
+    def centro(self) -> tuple[float, float]:
+        """Punto medio de los nodos (sirve para decidir si alguien está en el centro de la sala)."""
+        n = len(self.nodos)
+        return (sum(p.x_m for p in self.nodos.values()) / n, sum(p.y_m for p in self.nodos.values()) / n)
+
     def a_mapa_comun(self, node_id: int, x_mm: float, y_mm: float) -> tuple[float, float]:
         """Pasa un punto visto por un nodo (en mm, x = derecha, y = adelante) al mapa común (en m).
 
