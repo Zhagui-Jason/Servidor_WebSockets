@@ -2,7 +2,8 @@
 
 Todos los mensajes llevan un campo "type" para que la app sepa qué es cada uno:
 
-  person_position     servidor -> app   posición y presencia de la persona (formato 3)
+  person_position     servidor -> app   posición y presencia de la persona (formato 3);
+                                        sin presencia, zone/position/confidence van en null
   calibration_request app -> servidor   la app pide las posiciones de los nodos
   calibration_nodes   servidor -> app   respuesta con la posición de cada nodo
 
@@ -51,6 +52,23 @@ def mensaje_posicion(t_ms: int, posicion: dict) -> dict:
     }
 
 
+def mensaje_persona(t_ms: int, presence: bool, prob: float, zone: str | None,
+                    position: dict | None, confidence: float | None) -> dict:
+    """Mensaje person_position con datos reales (Sem 5).
+
+    Si no hay presencia, "zone", "position" y "confidence" van en null: la app no debe dibujar a nadie.
+    """
+    return {
+        "type": TIPO_POSICION,
+        "t_ms": t_ms,
+        "presence": presence,
+        "prob": prob,
+        "zone": zone,
+        "position": position,
+        "confidence": confidence,
+    }
+
+
 def responder_a_cliente(texto: str) -> tuple[dict | None, str | None]:
     """Decide qué contestar a un mensaje recibido de la app.
 
@@ -70,10 +88,11 @@ def responder_a_cliente(texto: str) -> tuple[dict | None, str | None]:
     return None, f"mensaje ignorado: tipo desconocido {tipo!r}"
 
 
-async def atender_cliente(websocket, posiciones: list[dict], periodo_s: float = 1.0) -> None:
+async def atender_cliente(websocket, proveedor, periodo_s: float = 1.0) -> None:
     """Atiende a una app ya conectada: le envía posiciones y escucha lo que ella mande.
 
-    - Cada `periodo_s` segundos envía una posición de prueba (mensaje "person_position").
+    - Cada `periodo_s` segundos envía lo que devuelva `proveedor()`: una función sin argumentos que
+      da el mensaje "person_position" a enviar (real, simulado o vacío; ver salida.py).
     - Al mismo tiempo escucha: si la app pide la calibración, responde "calibration_nodes".
     - Acepta mensajes de texto o binarios (Godot puede mandar el JSON de cualquiera de las dos formas).
     - Un mensaje que no se entiende se ignora y se avisa en la terminal; nunca tumba la conexión.
@@ -83,11 +102,8 @@ async def atender_cliente(websocket, posiciones: list[dict], periodo_s: float = 
     """
 
     async def enviar_posiciones() -> None:
-        contador = 0
         while True:
-            posicion = posiciones[contador % len(posiciones)]
-            await websocket.send_json(mensaje_posicion(int(time.time() * 1000), posicion))
-            contador += 1
+            await websocket.send_json(proveedor())
             await asyncio.sleep(periodo_s)
 
     envio = asyncio.create_task(enviar_posiciones())

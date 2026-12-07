@@ -11,6 +11,9 @@ from dataclasses import dataclass, field
 # El grabador con etiquetas (Sem 3) guardará en disco; esto es solo para depurar.
 MAX_RECIENTES = 200
 
+# Un nodo que lleva más de estos segundos sin mandar nada se considera caído (Sem 5).
+SEGUNDOS_CAIDO = 5.0
+
 
 @dataclass
 class EstadoNodo:
@@ -23,7 +26,17 @@ class EstadoNodo:
     bateria_pct: int | None = None
     sensor: str | None = None
     ultimo_recibido_ms: int = 0
+    sensor_ok: bool = True  # el nodo avisa si su sensor (LD2450) dejó de responder
     recientes: deque = field(default_factory=lambda: deque(maxlen=MAX_RECIENTES))
+
+    def estado(self, ahora_ms: int | None = None, segundos: float = SEGUNDOS_CAIDO) -> str:
+        """"activo", "caido" (dejó de mandar paquetes) o "sensor_fallando" (manda, pero sin sensor)."""
+        ahora_ms = int(time.time() * 1000) if ahora_ms is None else ahora_ms
+        if self.ultimo_recibido_ms and ahora_ms - self.ultimo_recibido_ms > segundos * 1000:
+            return "caido"
+        if not self.sensor_ok:
+            return "sensor_fallando"
+        return "activo"
 
     def resumen(self) -> dict:
         ahora = int(time.time() * 1000)
@@ -36,6 +49,7 @@ class EstadoNodo:
             "reinicios": self.reinicios,
             "bateria_pct": self.bateria_pct,
             "sensor": self.sensor,
+            "estado": self.estado(ahora),
             "hace_ms": ahora - self.ultimo_recibido_ms if self.ultimo_recibido_ms else None,
         }
 
@@ -44,12 +58,12 @@ class RegistroNodos:
     def __init__(self) -> None:
         self.nodos: dict[int, EstadoNodo] = {}
 
-    def registrar(self, paquete: dict) -> dict:
+    def registrar(self, paquete: dict, ahora_ms: int | None = None) -> dict:
         """Registra un paquete del formato 1 y devuelve qué pasó con su seq.
 
         estado: "ok" | "con_perdida" | "duplicado" | "reinicio"
         """
-        ahora = int(time.time() * 1000)
+        ahora = int(time.time() * 1000) if ahora_ms is None else ahora_ms
         nodo = self.nodos.setdefault(paquete["node_id"], EstadoNodo(paquete["node_id"]))
         seq = paquete["seq"]
         faltaron = 0
@@ -74,6 +88,7 @@ class RegistroNodos:
         nodo.recibidos += 1
         nodo.bateria_pct = paquete.get("battery_pct")
         nodo.sensor = paquete.get("sensor")
+        nodo.sensor_ok = paquete.get("sensor_ok", True)
         nodo.ultimo_recibido_ms = ahora
         # recibido_ms es la hora de la Pi: sirve si el reloj del nodo no está sincronizado.
         nodo.recientes.append({**paquete, "recibido_ms": ahora})
@@ -81,3 +96,11 @@ class RegistroNodos:
 
     def resumen(self) -> list[dict]:
         return [n.resumen() for _, n in sorted(self.nodos.items())]
+
+    def caidos(self, ahora_ms: int | None = None, segundos: float = SEGUNDOS_CAIDO) -> list[int]:
+        """Ids de los nodos que ya conocíamos pero que no sirven ahora: callados o con el sensor fallando.
+
+        La fusión (fusion.py) los deja fuera para que un nodo muerto no tuerza la posición.
+        Un nodo que nunca ha mandado nada no aparece aquí: simplemente no existe todavía.
+        """
+        return sorted(i for i, n in self.nodos.items() if n.estado(ahora_ms, segundos) != "activo")
